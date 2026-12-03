@@ -124,14 +124,14 @@ def test_rain_flux_positive_when_warm_rain(eb, params):
 #  mass balance — physical constraints                                #
 # ------------------------------------------------------------------ #
 
-def test_melt_only_when_energy_positive(mb, params):
+def test_melt_only_when_energy_positive(mb, params, point_attrs):
     """Layers should not melt when total energy input is negative."""
     state = _make_state(params, ltemp=-5.0)
     fluxes = {
         'melt_energy':       jnp.full((4,), -100.0),
         'SWnet_penetrating': jnp.zeros((4,)),
     }
-    state_out, layermelt, _ = mb.heating_melting(state, fluxes)
+    state_out, layermelt, _ = mb.heating_melting(state, fluxes, point_attrs)
     np.testing.assert_allclose(layermelt, 0.0, atol=1e-9)
 
 
@@ -154,14 +154,14 @@ def test_density_stays_physical(mb, params):
     assert jnp.all(jnp.where(active, rho <= params.density_ice + 1.0, True))
 
 
-def test_layer_height_positive(mb, params):
+def test_layer_height_positive(mb, params, point_attrs):
     """All active layers should have positive height after heating."""
     state = _make_state(params, ltemp=0.0)
     fluxes = {
         'melt_energy':       jnp.full((4,), 300.0),
         'SWnet_penetrating': jnp.zeros((4,)),
     }
-    state_out, _, _ = mb.heating_melting(state, fluxes)
+    state_out, _, _ = mb.heating_melting(state, fluxes, point_attrs)
     active = state_out.lice > params.min_layer_mass
     assert jnp.all(jnp.where(active, state_out.lheight > 0, True))
 

@@ -18,7 +18,7 @@ ATOL = 0.001  # kg m-2; covers min_layer_mass discards
 #  heating_melting                                                     #
 # ------------------------------------------------------------------ #
 
-def test_heating_melting_no_net_creation(mb, params):
+def test_heating_melting_no_net_creation(mb, params, point_attrs):
     """Ice + water + routed meltwater equals initial ice + water."""
     state = _make_state(params, ltemp=-1.0)
     melt_energy = jnp.full((4,), 200.0)   # W m-2, enough to melt surface
@@ -27,38 +27,38 @@ def test_heating_melting_no_net_creation(mb, params):
         'SWnet_penetrating': jnp.zeros((4,)),
     }
     mass_before = total_solid_liquid(state)
-    state_out, _, mass_to_route = mb.heating_melting(state, fluxes)
+    state_out, _, mass_to_route = mb.heating_melting(state, fluxes, point_attrs)
     routed = jnp.sum(mass_to_route['meltwater'], axis=1)
     mass_after = total_solid_liquid(state_out) + routed
     np.testing.assert_allclose(mass_before, mass_after, atol=ATOL)
 
 
-def test_heating_melting_no_melt_when_frozen(mb, params):
+def test_heating_melting_no_melt_when_frozen(mb, params, point_attrs):
     """No melt when energy is negative (surface is cooling)."""
     state = _make_state(params, ltemp=-10.0)
     fluxes = {
         'melt_energy': jnp.full((4,), -50.0),
         'SWnet_penetrating': jnp.zeros((4,)),
     }
-    state_out, layermelt, _ = mb.heating_melting(state, fluxes)
+    state_out, layermelt, _ = mb.heating_melting(state, fluxes, point_attrs)
     assert float(jnp.sum(layermelt)) == 0.0
 
 
-def test_heating_melting_melt_bounded_by_ice(mb, params):
+def test_heating_melting_melt_bounded_by_ice(mb, params, point_attrs):
     """Actual melt never exceeds available ice mass."""
     state = _make_state(params, ltemp=0.0)
     fluxes = {
         'melt_energy': jnp.full((4,), 1e8),   # absurdly large energy
         'SWnet_penetrating': jnp.zeros((4,)),
     }
-    state_out, layermelt, _ = mb.heating_melting(state, fluxes)
+    state_out, layermelt, _ = mb.heating_melting(state, fluxes, point_attrs)
     # layermelt is ice->water conversion; mass_to_route is that same water leaving the
     # domain — don't double-count
     ice_before = jnp.sum(state.lice, axis=1)
     assert jnp.all(jnp.sum(layermelt, axis=1) <= ice_before + ATOL)
 
 
-def test_heating_melting_lheight_shrinks(mb, params):
+def test_heating_melting_lheight_shrinks(mb, params, point_attrs):
     """Layer height decreases after ice is lost (density fixed)."""
     state = _make_state(params, ltemp=0.0)
     fluxes = {
@@ -66,9 +66,33 @@ def test_heating_melting_lheight_shrinks(mb, params):
         'SWnet_penetrating': jnp.zeros((4,)),
     }
     total_height_before = jnp.sum(state.lheight, axis=1)
-    state_out, _, _ = mb.heating_melting(state, fluxes)
+    state_out, _, _ = mb.heating_melting(state, fluxes, point_attrs)
     total_height_after = jnp.sum(state_out.lheight, axis=1)
     assert jnp.all(total_height_after <= total_height_before + 1e-6)
+
+
+def test_heating_melting_debris_scales_ice_melt(mb, params, point_attrs):
+    """Debris scales bare-ice melt by its factor, conserves mass, and leaves snow melt alone."""
+    fluxes = {
+        'melt_energy': jnp.full((4,), 300.0),
+        'SWnet_penetrating': jnp.zeros((4,)),
+    }
+    factors = jnp.array([1.0, 0.5, 1.1, 0.03])
+    debris_attrs = point_attrs._replace(debris_meltfactor=factors)
+
+    bare_ice = _make_state(params, ltemp=0.0, n_snow=0)
+    _, clean_melt, _ = mb.heating_melting(bare_ice, fluxes, point_attrs)
+    state_out, debris_melt, mass_to_route = mb.heating_melting(bare_ice, fluxes, debris_attrs)
+    np.testing.assert_allclose(jnp.sum(debris_melt, axis=1),
+                               factors * jnp.sum(clean_melt, axis=1), rtol=1e-9)
+    routed = jnp.sum(mass_to_route['meltwater'], axis=1)
+    np.testing.assert_allclose(total_solid_liquid(bare_ice),
+                               total_solid_liquid(state_out) + routed, atol=ATOL)
+
+    snowy = _make_state(params, ltemp=0.0)
+    _, snow_clean, _ = mb.heating_melting(snowy, fluxes, point_attrs)
+    _, snow_debris, _ = mb.heating_melting(snowy, fluxes, debris_attrs)
+    np.testing.assert_allclose(snow_debris, snow_clean)
 
 
 # ------------------------------------------------------------------ #
@@ -222,7 +246,7 @@ def test_accumulation_adds_mass(mb, params):
 #  full vertical pipeline                                              #
 # ------------------------------------------------------------------ #
 
-def test_run_vertical_processes_conserves_mass(mb, params):
+def test_run_vertical_processes_conserves_mass(mb, params, point_attrs):
     """Net mass balance of the full vertical pipeline equals reported fluxes."""
     state = _make_state(params, ltemp=0.0, lwater_frac=0.02)
     fluxes = {
@@ -237,7 +261,7 @@ def test_run_vertical_processes_conserves_mass(mb, params):
     }
     mass_before = total_solid_liquid(state) + state.basal_reservoir
     forcings = _make_forcings()
-    state_out, mass_fluxes = mb.run_vertical_processes(state, forcings, fluxes)
+    state_out, mass_fluxes = mb.run_vertical_processes(state, forcings, fluxes, point_attrs)
     mass_after = total_solid_liquid(state_out) + state_out.basal_reservoir
 
     mass_in  = fluxes['rainfall'] + mass_fluxes.get('condensation', 0) \

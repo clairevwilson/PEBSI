@@ -145,6 +145,7 @@ def _make_point_attrs(n_points=N):
         precip_taper = jnp.ones((n_points,), dtype=jnp.float64),
         cell_idx       = jnp.zeros((n_points,), dtype=jnp.int32),
         loc_idx        = jnp.zeros((n_points,), dtype=jnp.int32),
+        debris_meltfactor = jnp.ones((n_points,), dtype=jnp.float64),
         wind_spdup     = jnp.ones((n_points, 1), dtype=jnp.float64),
         wind_directions= jnp.zeros((1,), dtype=jnp.float64),
         gcm_elev       = jnp.array([1500.0],    dtype=jnp.float64),
