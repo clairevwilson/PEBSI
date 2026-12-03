@@ -106,7 +106,7 @@ def main(
             'SWnet_penetrating': fluxes['SWnet_penetrating']
         }
         current_state, mass_fluxes = mb.run_vertical_processes(
-            current_state, current_forcings, fluxes_to_vert
+            current_state, current_forcings, fluxes_to_vert, point_attrs
         )
 
         # ===================== STEP 5 =====================

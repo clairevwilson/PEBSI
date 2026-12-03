@@ -247,6 +247,7 @@ class PointAttributes(NamedTuple):
     precip_taper: jnp.ndarray       # Exponential decay factor above the threshold elevation [-]
     cell_idx: jnp.ndarray           # Index into (N_UNIQUE,) cell arrays for this point
     loc_idx: jnp.ndarray            # Index into (N_UNIQUE_SHADE,) shading arrays for this point
+    debris_meltfactor: jnp.ndarray  # Sub-debris melt enhancement factor applied to ice melt [-]
 
     # ====================== Wind (N_POINTS, N_DIRECTIONS) ====================
     wind_spdup: jnp.ndarray          # Wind speed-up factor per direction [-]

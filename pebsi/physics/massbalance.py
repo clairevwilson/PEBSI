@@ -74,7 +74,7 @@ class MassBalanceDriver:
         )
         return state
     
-    def run_vertical_processes(self, state, forcings, fluxes):
+    def run_vertical_processes(self, state, forcings, fluxes, point_attrs):
         """
         Runs vertical processes of melting (including
         penetrating shortwave radiation), percolation,
@@ -87,7 +87,7 @@ class MassBalanceDriver:
         """
 
         # subsurface heating and melting
-        state, melt_array, mass_to_route = self.heating_melting(state, fluxes)
+        state, melt_array, mass_to_route = self.heating_melting(state, fluxes, point_attrs)
 
         # percolate meltwater and route LAPs
         for var, data in mass_to_route.items():
@@ -432,12 +432,14 @@ class MassBalanceDriver:
             albedo_surr=new_albedo_surr
         )
     
-    def heating_melting(self, state, fluxes):
+    def heating_melting(self, state, fluxes, point_attrs):
         """
         Applies melt energy to the column. First
         warms layers to the melting point, then
         melts them. Melted mass becomes liquid water.
-        
+        Ice melt is scaled by the sub-debris melt
+        enhancement factor (1 without option_debris).
+
         Returns
         -------
         layermelt : jnp.ndarray
@@ -468,6 +470,9 @@ class MassBalanceDriver:
 
         layer_heat = jnp.where(layers_idx > 0, Q_abs_layer, Q_abs_surface)
 
+        # debris only alters the melt of glacier ice, not snow or firn above it
+        melt_factor = jnp.where(state.ice_mask, point_attrs.debris_meltfactor[:, None], 1.0)
+
         # recalculate layer temperatures using effective heat capacity
         lmass = state.lice + state.lwater
         safe_lmass = jnp.where(lmass > 0, lmass, 1.0)
@@ -484,15 +489,16 @@ class MassBalanceDriver:
         scan_ltemp = jnp.transpose(state.ltemp)
         scan_lmass = jnp.transpose(safe_lmass)
         scan_cp_eff = jnp.transpose(cp_eff)
+        scan_factor = jnp.transpose(melt_factor)
 
         # pack all the inputs into a tuple
-        layer_inputs = (scan_heat, scan_lice, scan_lwater, 
-                        scan_ltemp, scan_lmass, scan_cp_eff)
+        layer_inputs = (scan_heat, scan_lice, scan_lwater,
+                        scan_ltemp, scan_lmass, scan_cp_eff, scan_factor)
 
         # define the sequential step (one layer at a time)
         def _melt_energy_cascade(carry, inputs):
             surplus_energy = carry
-            lheat, lice, lwater, ltemp, lmass, lcp = inputs
+            lheat, lice, lwater, ltemp, lmass, lcp, lfactor = inputs
 
             # energy flux into this layer, including surplus from above [J m-2]
             total_heat_in = (lheat + surplus_energy) * dt
@@ -507,12 +513,13 @@ class MassBalanceDriver:
             warmed_past_zero = total_heat_in > energy_to_zero
             intermediate_temp = jnp.where(warmed_past_zero, 0.0, partial_warm_temp)
             melt_energy_available = jnp.maximum(0.0, total_heat_in - energy_to_zero)
-            potential_melt = melt_energy_available / LH_RF
+            potential_melt = lfactor * melt_energy_available / LH_RF
             actual_melt = jnp.minimum(potential_melt, lice)
 
             # calculate unspent melt energy that must cascade lower [W m-2]
+            # (unscaled, so the next layer applies its own melt factor)
             carry = jnp.maximum(
-                0., (melt_energy_available - (actual_melt * LH_RF)) / dt
+                0., (melt_energy_available - (actual_melt * LH_RF / lfactor)) / dt
             )
 
             # update layer states based on calculations

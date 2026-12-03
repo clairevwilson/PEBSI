@@ -191,6 +191,9 @@ class PEBSI():
         if params.option_windmaps:
             terrain.get_wind_fields()
 
+        if params.option_debris:
+            terrain.get_debris_meltfactor()
+
         if params.option_dynamics or params.option_ice_thickness_tif:
             terrain.get_initial_ice_thickness()
 
@@ -310,6 +313,11 @@ class PEBSI():
             wind_spdup = jnp.ones((N_POINTS, 1), dtype=jnp.float64)
             wind_directions = jnp.zeros((1,), dtype=jnp.float64)
 
+        if params.option_debris:
+            debris_meltfactor = jnp.array(self.terrain.debris_meltfactor_n, dtype=jnp.float64)
+        else:
+            debris_meltfactor = jnp.ones((N_POINTS,), dtype=jnp.float64)
+
         point_attrs = PointAttributes(
             # per-point (N_POINTS,)
             latitude=jnp.array(self.terrain.lat_n, dtype=jnp.float64),
@@ -325,6 +333,7 @@ class PEBSI():
             precip_taper=jnp.array(self.terrain.precip_taper_n, dtype=jnp.float64),
             cell_idx=jnp.array(self._cl.point_to_cell_idx, dtype=jnp.int32),
             loc_idx=jnp.array(self.terrain.point_to_unique_idx, dtype=jnp.int32),
+            debris_meltfactor=debris_meltfactor,
             wind_spdup=wind_spdup,
             wind_directions=wind_directions,
 

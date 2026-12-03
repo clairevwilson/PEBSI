@@ -46,7 +46,7 @@ static_fields = [
     'option_uniform_ice', 'option_uniform_snow',
     'option_flat_plates', 'option_dynamics',
     'option_ice_albedo_tif', 'option_ice_thickness_tif',
-    'option_windmaps', 
+    'option_windmaps', 'option_debris',
     'option_precomputed_costheta', 'option_preclimit',
 
     'dynamics_dx', 'dynamics_margin', 'dynamics_n_levels',

@@ -13,6 +13,7 @@ the result.
 """
 # Internal libraries
 import os
+import glob
 import time
 # External libraries
 import xarray as xr
@@ -1089,6 +1090,67 @@ class Terrain:
             print('~ Loaded ice albedo from preprocessed tifs')
 
         return ice_albedo_n[self.point_to_unique_idx]
+
+    def get_debris_meltfactor(self):
+        """
+        Samples each unique point location's sub-debris melt enhancement
+        factor (Rounce et al., 2021) from a per-glacier GeoTIFF
+        (params.debris_fn), capped at params.debris_max_meltfactor. The
+        value is the mean over the point's Voronoi cell, with on-glacier
+        pixels outside the debris extent counted as clean ice (1).
+        Glaciers without a file are debris-free.
+
+        Stores debris_meltfactor_n (N_POINTS,) to self.
+
+        Only called when params.option_debris is True.
+        """
+        unique_first, unique_rgiid = self.unique_point_locations()
+        unique_lat = self.lat_n[unique_first]
+        unique_lon = self.lon_n[unique_first]
+        meltfactor_n = np.ones(len(unique_first))
+
+        for gid in np.unique(unique_rgiid):
+            # files drop the region's leading zero (1.15645, not 01.15645)
+            # and end in either _meltfactor or _meltfactor_extrap
+            fns = glob.glob(self.params.debris_fn.format(gid=gid.lstrip('0')))
+            if not fns:
+                continue
+            gid_idx = np.where(unique_rgiid == gid)[0]
+
+            da = rxr.open_rasterio(fns[0]).squeeze().drop_vars('band')
+
+            transformer = Transformer.from_crs("EPSG:4326", da.rio.crs, always_xy=True)
+            x_pts, y_pts = transformer.transform(unique_lon[gid_idx], unique_lat[gid_idx])
+            points = np.column_stack([x_pts, y_pts])
+
+            # nodata is ice without debris
+            values = da.values.astype(float)
+            values = np.where(values == da.rio.nodata, 1.0, values)
+            values = np.minimum(values, self.params.debris_max_meltfactor)
+
+            grid_x, grid_y = np.meshgrid(da.x.values, da.y.values)
+            ice = (self.rgi_gdf.loc[self.rgi_gdf['RGIId'] == 'RGI60-' + gid]
+                   .to_crs(da.rio.crs).union_all())
+            on_ice = shapely.contains_xy(ice, grid_x, grid_y)
+            pixels = np.column_stack([grid_x[on_ice], grid_y[on_ice]])
+
+            sampled, _ = self.cell_mean(points, pixels, values[on_ice])
+
+            # cells that catch no pixel take the nearest ice pixel
+            empty = ~np.isfinite(sampled)
+            if empty.any():
+                nn = cKDTree(pixels).query(points[empty], workers=-1)[1]
+                sampled[empty] = values[on_ice][nn]
+
+            meltfactor_n[gid_idx] = sampled
+
+            da.close()
+
+        self.debris_meltfactor_n = meltfactor_n[self.point_to_unique_idx]
+
+        if self.params.debug:
+            print('~ Loaded sub-debris melt factors from tifs')
+        return
 
     def get_initial_ice_thickness(self):
         """

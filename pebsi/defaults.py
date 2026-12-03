@@ -60,6 +60,7 @@ shading_fn = '{gid}_shadows.zarr'                           # Shading data filen
 thickness_fn = '../data/ice_thickness/RGI60-{gid}_thickness.tif' # Ice thickness filename template
 ice_albedo_fn = '../data/ice_albedo/{gid}_albedo.tif'       # Ice albedo filename template
 windmap_fn = '../data/windmapper/{gid}.nc'                  # Wind speed-up filename template
+debris_fn = '../data/debris/HMA_DTE_{gid}_meltfactor*.tif'  # Sub-debris melt factor filename glob (Rounce et al. 2021; gid without region's leading zero)
 
 # CLIMATE
 climate_fp = '../climate_data/'                             # General climate data filepath
@@ -182,6 +183,7 @@ option_dynamics = False                 # Run glacier dynamics with GLIDE?
 option_ice_albedo_tif = False           # Take ice albedo from preprocessed .tif?
 option_ice_thickness_tif = False        # Take initial ice thickness from Farinotti .tif?
 option_windmaps = False                 # Load per-point wind speed-up from preprocessed .zarr?
+option_debris = False                   # Scale ice melt by sub-debris melt enhancement factors from .tif?
 option_precomputed_costheta = True      # Cell-average cos(solar incidence) per pixel?
 option_preclimit = False                # Taper precipitation over the uppermost 25% of big glaciers?
 
@@ -293,6 +295,7 @@ roughness_firn = 4          #* Surface roughness length for firn [mm] (Moelg et 
 roughness_ice = 1.7         #* Surface roughness length for ice [mm] (Moelg et al. 2012, TC)
 roughness_aging_rate = 0.06267 #* Rate from fresh --> aged snow (60 days from 0.24 to 4.0) [mm day-1]
 kinematic_viscosity_air = 1.4e-5 # Kinematic viscosity of air near 0 C [m2 s-1]
+debris_max_meltfactor = 1.1 # Cap on sub-debris melt enhancement factors if option_debris [-]
 # Katabatic turbulent exchange, only used if method_turbulent='OG' (Oerlemans & Grisogono 2002; Klok & Oerlemans 2002; Munro 2004 eqs. 1, 8-10)
 og_kappa = 0.0004           # Empirical katabatic scaling constant [-] (Oerlemans & Grisogono 2002, Pasterzenkees)
 og_lapse_rate = 0.005       # Ambient potential temperature lapse rate gamma [K m-1] (Oerlemans & Grisogono 2002)
@@ -312,7 +315,7 @@ dynamics_rheology_n = 3.0              # Glen's law n
 dynamics_rheology_eps_reg = 1e-6       # Strain-rate regularizer
 dynamics_sliding_beta = 2.5            # Basal sliding coefficient
 dynamics_sliding_m = 1.0 / 3.0         # Sliding law exponent
-# <<<<<< SNICAR >>>>>
+# <<<<<< SNICAR >>>>>x
 albedo_TOD = [14]           # List of time(s) of day to calculate albedo [hr] 
 diffuse_cloud_limit = 0.6   # Threshold to consider cloudy vs clear-sky in SNICAR [-]
 albedo_impurity_depth = 0.05 # Near-surface depth over which impurity concentrations are averaged for SNICAR [m]
