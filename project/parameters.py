@@ -85,6 +85,7 @@ BASE_CONFIG = dict(
     initial_ice_depth=500,
     option_preclimit=True,
     option_windmaps=True,
+    option_debris=True,
     option_accel_grains=True,
     option_flat_plates=True,
     option_dynamics=False,
